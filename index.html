@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width,
+                   initial-scale=1.0,
+                   maximum-scale=1.0,
+                   user-scalable=no">
+
+    <title>Cobu Ball Online</title>
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+            touch-action: none;
+        }
+
+        body {
+            margin: 0;
+            background: #222;
+
+            width: 100vw;
+            height: 100vh;
+
+            overflow: hidden;
+
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+
+        /* OYUN */
+
+        #oyun {
+            background: green;
+            border: 4px solid white;
+
+            width: min(95vw, 1000px);
+            height: auto;
+
+            display: block;
+        }
+
+
+        /* JOYSTICK */
+
+        #joystick {
+            position: fixed;
+
+            left: 30px;
+            bottom: 30px;
+
+            width: 140px;
+            height: 140px;
+
+            border-radius: 50%;
+
+            background: rgba(255,255,255,0.20);
+
+            border: 3px solid rgba(255,255,255,0.6);
+
+            display: none;
+
+            z-index: 10;
+        }
+
+
+        #joystickDaxili {
+            position: absolute;
+
+            left: 50%;
+            top: 50%;
+
+            transform:
+                translate(-50%, -50%);
+
+            width: 65px;
+            height: 65px;
+
+            border-radius: 50%;
+
+            background: rgba(255,255,255,0.75);
+
+            border: 3px solid white;
+        }
+
+
+        /* ZƏRBƏ DÜYMƏSİ */
+
+        #zerbe {
+            position: fixed;
+
+            right: 30px;
+            bottom: 45px;
+
+            width: 110px;
+            height: 110px;
+
+            border-radius: 50%;
+
+            background: #e53935;
+
+            border: 5px solid white;
+
+            color: white;
+
+            font-size: 18px;
+
+            font-weight: bold;
+
+            display: none;
+
+            z-index: 10;
+
+            user-select: none;
+
+            -webkit-user-select: none;
+        }
+
+
+        #zerbe:active {
+            transform: scale(0.90);
+
+            background: #b71c1c;
+        }
+
+
+        /* TELEFONDA GÖSTƏR */
+
+        @media (max-width: 800px) {
+
+            #joystick {
+                display: block;
+            }
+
+            #zerbe {
+                display: block;
+            }
+
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+
+
+<canvas
+    id="oyun"
+    width="1000"
+    height="600">
+</canvas>
+
+
+<!-- JOYSTICK -->
+
+<div id="joystick">
+
+    <div id="joystickDaxili"></div>
+
+</div>
+
+
+<!-- ZƏRBƏ -->
+
+<button id="zerbe">
+    ZƏRBƏ
+</button>
+
+
+<script src="/socket.io/socket.io.js"></script>
+
+
+<script>
+
+
+// =====================================
+// SOCKET
+// =====================================
+
+const socket = io();
+
+
+// =====================================
+// CANVAS
+// =====================================
+
+const canvas =
+    document.getElementById("oyun");
+
+const ctx =
+    canvas.getContext("2d");
+
+
+// =====================================
+// OYUNÇULAR
+// =====================================
+
+let menimID = null;
+
+let oyuncular = {};
+
+
+// =====================================
+// TOP
+// =====================================
+
+let topOyunu = {
+
+    x: 500,
+
+    y: 300,
+
+    radius: 15
+
+};
+
+
+// =====================================
+// KLAVİATURA
+// =====================================
+
+let duymeler = {};
+
+
+// =====================================
+// SOCKET CONNECT
+// =====================================
+
+socket.on("connect", function() {
+
+    menimID = socket.id;
+
+});
+
+
+// =====================================
+// SERVER MƏLUMATI
+// =====================================
+
+socket.on("gameState", function(data) {
+
+    oyuncular = data.players;
+
+    topOyunu.x = data.ball.x;
+
+    topOyunu.y = data.ball.y;
+
+});
+
+
+// =====================================
+// KLAVİATURA BASILDI
+// =====================================
+
+document.addEventListener(
+    "keydown",
+    function(event) {
+
+        duymeler[
+            event.key.toLowerCase()
+        ] = true;
+
+
+        if (event.code === "Space") {
+
+            event.preventDefault();
+
+            zerbeVur();
+
+        }
+
+    }
+);
+
+
+// =====================================
+// KLAVİATURA BURAXILDI
+// =====================================
+
+document.addEventListener(
+    "keyup",
+    function(event) {
+
+        duymeler[
+            event.key.toLowerCase()
+        ] = false;
+
+    }
+);
+
+
+// =====================================
+// JOYSTICK
+// =====================================
+
+const joystick =
+    document.getElementById("joystick");
+
+const joystickDaxili =
+    document.getElementById("joystickDaxili");
+
+
+let joystickAktiv = false;
+
+let joystickX = 0;
+
+let joystickY = 0;
+
+
+function joystickHesabla(clientX, clientY) {
+
+    const rect =
+        joystick.getBoundingClientRect();
+
+
+    const merkezX =
+        rect.left + rect.width / 2;
+
+    const merkezY =
+        rect.top + rect.height / 2;
+
+
+    let dx =
+        clientX - merkezX;
+
+    let dy =
+        clientY - merkezY;
+
+
+    const maxMesafe = 45;
+
+
+    let mesafe =
+        Math.sqrt(
+            dx * dx +
+            dy * dy
+        );
+
+
+    if (mesafe > maxMesafe) {
+
+        dx =
+            dx / mesafe *
+            maxMesafe;
+
+        dy =
+            dy / mesafe *
+            maxMesafe;
+
+    }
+
+
+    joystickX =
+        dx / maxMesafe;
+
+    joystickY =
+        dy / maxMesafe;
+
+
+    joystickDaxili.style.transform =
+        `translate(calc(-50% + ${dx}px),
+                   calc(-50% + ${dy}px))`;
+
+}
+
+
+// =====================================
+// JOYSTICK BAŞLADI
+// =====================================
+
+joystick.addEventListener(
+    "pointerdown",
+    function(event) {
+
+        joystickAktiv = true;
+
+        joystick.setPointerCapture(
+            event.pointerId
+        );
+
+        joystickHesabla(
+            event.clientX,
+            event.clientY
+        );
+
+    }
+);
+
+
+// =====================================
+// JOYSTICK HƏRƏKƏT
+// =====================================
+
+joystick.addEventListener(
+    "pointermove",
+    function(event) {
+
+        if (!joystickAktiv) return;
+
+        joystickHesabla(
+            event.clientX,
+            event.clientY
+        );
+
+    }
+);
+
+
+// =====================================
+// JOYSTICK DAYANDI
+// =====================================
+
+function joystickDayandir() {
+
+    joystickAktiv = false;
+
+    joystickX = 0;
+
+    joystickY = 0;
+
+
+    joystickDaxili.style.transform =
+        "translate(-50%, -50%)";
+
+}
+
+
+joystick.addEventListener(
+    "pointerup",
+    joystickDayandir
+);
+
+
+joystick.addEventListener(
+    "pointercancel",
+    joystickDayandir
+);
+
+
+// =====================================
+// OYUNÇU HƏRƏKƏT
+// =====================================
+
+function hereket() {
+
+    if (!menimID) return;
+
+
+    let oyuncu =
+        oyuncular[menimID];
+
+
+    if (!oyuncu) return;
+
+
+    let suret = 5;
+
+
+    // ==============================
+    // PC WASD
+    // ==============================
+
+    if (duymeler["w"]) {
+
+        oyuncu.y -= suret;
+
+    }
+
+    if (duymeler["s"]) {
+
+        oyuncu.y += suret;
+
+    }
+
+    if (duymeler["a"]) {
+
+        oyuncu.x -= suret;
+
+    }
+
+    if (duymeler["d"]) {
+
+        oyuncu.x += suret;
+
+    }
+
+
+    // ==============================
+    // TELEFON JOYSTICK
+    // ==============================
+
+    if (
+        joystickAktiv ||
+        joystickX !== 0 ||
+        joystickY !== 0
+    ) {
+
+        oyuncu.x +=
+            joystickX * suret;
+
+        oyuncu.y +=
+            joystickY * suret;
+
+    }
+
+
+    // ==============================
+    // MEYDANÇA SƏRHƏDLƏRİ
+    // ==============================
+
+    if (oyuncu.x < 30) {
+
+        oyuncu.x = 30;
+
+    }
+
+    if (oyuncu.x > 970) {
+
+        oyuncu.x = 970;
+
+    }
+
+    if (oyuncu.y < 30) {
+
+        oyuncu.y = 30;
+
+    }
+
+    if (oyuncu.y > 570) {
+
+        oyuncu.y = 570;
+
+    }
+
+
+    // ==============================
+    // SERVERƏ GÖNDƏR
+    // ==============================
+
+    socket.emit("move", {
+
+        x: oyuncu.x,
+
+        y: oyuncu.y
+
+    });
+
+}
+
+
+// =====================================
+// ZƏRBƏ
+// =====================================
+
+function zerbeVur() {
+
+    if (!menimID) return;
+
+
+    let oyuncu =
+        oyuncular[menimID];
+
+
+    if (!oyuncu) return;
+
+
+    let dx =
+        topOyunu.x -
+        oyuncu.x;
+
+
+    let dy =
+        topOyunu.y -
+        oyuncu.y;
+
+
+    let mesafe =
+        Math.sqrt(
+            dx * dx +
+            dy * dy
+        );
+
+
+    // Top yaxın olmalıdır
+
+    if (mesafe <= 65) {
+
+
+        if (mesafe === 0) {
+
+            return;
+
+        }
+
+
+        let istiqametX =
+            dx / mesafe;
+
+
+        let istiqametY =
+            dy / mesafe;
+
+
+        // Güclü zərbə
+
+        socket.emit("kick", {
+
+            vx:
+                istiqametX * 14,
+
+            vy:
+                istiqametY * 14
+
+        });
+
+    }
+
+}
+
+
+// =====================================
+// TELEFON ZƏRBƏ DÜYMƏSİ
+// =====================================
+
+const zerbeButton =
+    document.getElementById("zerbe");
+
+
+zerbeButton.addEventListener(
+    "pointerdown",
+    function(event) {
+
+        event.preventDefault();
+
+        zerbeVur();
+
+    }
+);
+
+
+// =====================================
+// MEYDANÇA
+// =====================================
+
+function meydanca() {
+
+    ctx.fillStyle =
+        "green";
+
+
+    ctx.fillRect(
+
+        0,
+        0,
+
+        canvas.width,
+        canvas.height
+
+    );
+
+
+    // Orta xətt
+
+    ctx.strokeStyle =
+        "white";
+
+    ctx.lineWidth = 3;
+
+
+    ctx.beginPath();
+
+    ctx.moveTo(
+        500,
+        0
+    );
+
+    ctx.lineTo(
+        500,
+        600
+    );
+
+    ctx.stroke();
+
+
+    // Orta dairə
+
+    ctx.beginPath();
+
+    ctx.arc(
+
+        500,
+        300,
+
+        80,
+
+        0,
+        Math.PI * 2
+
+    );
+
+    ctx.stroke();
+
+
+    // Sol qapı
+
+    ctx.strokeRect(
+
+        0,
+        220,
+
+        30,
+        160
+
+    );
+
+
+    // Sağ qapı
+
+    ctx.strokeRect(
+
+        970,
+        220,
+
+        30,
+        160
+
+    );
+
+}
+
+
+// =====================================
+// OYUNÇULAR
+// =====================================
+
+function oyunculariCek() {
+
+
+    for (
+        let id in oyuncular
+    ) {
+
+
+        let oyuncu =
+            oyuncular[id];
+
+
+        ctx.beginPath();
+
+
+        // Mən = QIRMIZI
+
+        if (
+            id === menimID
+        ) {
+
+            ctx.fillStyle =
+                "red";
+
+        }
+
+        // Digər = MAVİ
+
+        else {
+
+            ctx.fillStyle =
+                "blue";
+
+        }
+
+
+        ctx.arc(
+
+            oyuncu.x,
+
+            oyuncu.y,
+
+            30,
+
+            0,
+
+            Math.PI * 2
+
+        );
+
+
+        ctx.fill();
+
+
+        // Öz oyunçunun kiçik işarəsi
+
+        if (
+            id === menimID
+        ) {
+
+            ctx.fillStyle =
+                "white";
+
+            ctx.font =
+                "bold 12px Arial";
+
+            ctx.textAlign =
+                "center";
+
+            ctx.fillText(
+                "SƏN",
+                oyuncu.x,
+                oyuncu.y - 38
+            );
+
+        }
+
+    }
+
+}
+
+
+// =====================================
+// TOP
+// =====================================
+
+function topCek() {
+
+    ctx.beginPath();
+
+    ctx.fillStyle =
+        "white";
+
+
+    ctx.arc(
+
+        topOyunu.x,
+
+        topOyunu.y,
+
+        topOyunu.radius,
+
+        0,
+
+        Math.PI * 2
+
+    );
+
+
+    ctx.fill();
+
+}
+
+
+// =====================================
+// OYUN
+// =====================================
+
+function oyun() {
+
+
+    hereket();
+
+
+    meydanca();
+
+
+    oyunculariCek();
+
+
+    topCek();
+
+
+    requestAnimationFrame(
+        oyun
+    );
+
+}
+
+
+oyun();
+
+
+</script>
+
+</body>
+
+</html>
